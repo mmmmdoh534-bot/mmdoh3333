@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>ALTKRAZYH EAX</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:search" content="ALTKRAZYH EAX is a live voice-effects mixer: boost your mic volume and add reverb presets like Haunted Cavern, Hall, Cathedral or Stadium in real time, plus an equalizer and a sound-clip player with its own volume and reverb. Looks like a dark DSP control panel with tabs for Rooms, Voice Masks, Equalizer, Sound Clips and Settings. Works in the browser using the Web Audio API.">
+<style>
+:root{
+  --bg:#0c1220; --panel:#141c2e; --panel2:#111827; --line:#2a3550;
+  --text:#e9edf5; --muted:#8fa0c0; --accent:#2f8fe0; --accent2:#4fa8f0;
+  --danger:#b64550; --ok:#35c97a; --pause:#2b3447;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light){
+  :root{ --bg:#eef1f7; --panel:#ffffff; --panel2:#f3f5fa; --line:#d7dce6; --text:#17202f; --muted:#5b6b8c; --pause:#e4e8f0; }
+}
+*{box-sizing:border-box;}
+html,body{height:100%;}
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font-family:-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;
+  padding-top:env(safe-area-inset-top,0); padding-bottom:env(safe-area-inset-bottom,0);
+}
+header{
+  padding:18px 16px 12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;
+  border-bottom:1px solid var(--line);
+}
+h1{font-size:1.3rem; margin:0; letter-spacing:.5px;}
+h1 span{color:var(--accent2);}
+.status{font-size:.8rem; color:var(--muted); display:flex; align-items:center; gap:6px;}
+.dot{width:8px; height:8px; border-radius:50%; background:#555; transition:background .2s;}
+.dot.on{background:var(--ok); box-shadow:0 0 6px var(--ok);}
+.devices{display:flex; gap:10px; padding:14px 16px; flex-wrap:wrap;}
+.field{flex:1; min-width:150px;}
+.field label{display:block; font-size:.72rem; color:var(--muted); margin-bottom:5px;}
+select,input[type=text]{
+  width:100%; background:var(--panel); border:1px solid var(--line); color:var(--text);
+  padding:10px; border-radius:10px; font-size:.9rem;
+}
+.tabs{display:flex; gap:4px; overflow-x:auto; padding:0 12px; border-bottom:1px solid var(--line);}
+.tab{
+  background:none; border:none; color:var(--muted); padding:12px 10px; font-size:.88rem;
+  white-space:nowrap; cursor:pointer; border-bottom:2px solid transparent;
+}
+.tab.active{color:var(--text); border-color:var(--accent);}
+main{padding:16px; max-width:640px; margin:0 auto;}
+.card{
+  background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:14px;
+}
+.card h2{font-size:1rem; margin:0 0 14px;}
+.row{display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-size:.85rem;}
+.row .val{color:var(--accent2);}
+input[type=range]{width:100%; accent-color:var(--accent); margin-bottom:14px;}
+.btns{display:flex; gap:10px; margin:14px 0;}
+button.act{flex:1; border:none; padding:14px; border-radius:10px; font-size:.95rem; color:#fff; cursor:pointer;}
+.play{background:var(--accent);} .pause{background:var(--pause); color:var(--text);} .stop{background:var(--danger);}
+.drop{border:1px dashed var(--line); border-radius:12px; padding:14px; margin-bottom:14px;}
+.pickrow{display:flex; align-items:center; gap:10px; flex-wrap:wrap;}
+.pick{background:#dfe4ee; color:#111; border:none; border-radius:999px; padding:10px 16px; font-size:.85rem; cursor:pointer;}
+.fname{font-size:.82rem; color:var(--muted); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.player{display:flex; align-items:center; gap:10px; margin-top:12px;}
+.iconbtn{background:none; border:none; color:var(--text); font-size:1.2rem; cursor:pointer;}
+.time{font-size:.78rem; color:var(--muted); min-width:40px;}
+.seek{flex:1; accent-color:var(--accent2); margin:0;}
+.presets{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+.presetbtn{
+  background:var(--panel2); border:1px solid var(--line); color:var(--text); padding:10px; border-radius:10px;
+  font-size:.82rem; cursor:pointer; text-align:center;
+}
+.presetbtn.active{border-color:var(--accent); background:rgba(47,143,224,.15); color:var(--accent2);}
+.note{font-size:.78rem; color:var(--muted); line-height:1.5;}
+.hidden{display:none;}
+.eqbars{display:flex; gap:16px; justify-content:space-around;}
+.eqcol{display:flex; flex-direction:column; align-items:center; gap:8px; flex:1;}
+.eqcol input[type=range]{writing-mode:vertical-lr; direction:rtl; width:10px; height:120px; margin:0;}
+</style>
+</head>
+<body>
+<header>
+  <h1>ALTKRAZYH <span>EAX</span></h1>
+  <div class="status"><span class="dot" id="micDot"></span><span id="micLabel">الميكروفون متوقف</span></div>
+</header>
+
+<div class="devices">
+  <div class="field"><label>INPUT DEVICE</label><select id="micSelect"><option>Default Microphone</option></select></div>
+  <div class="field"><label>DSP ENGINE</label><input type="text" value="CardCore DSP" disabled></div>
+</div>
+
+<div class="tabs" id="tabs">
+  <button class="tab" data-t="rooms">Rooms</button>
+  <button class="tab" data-t="masks">Voice Masks</button>
+  <button class="tab" data-t="eq">Equalizer</button>
+  <button class="tab active" data-t="clips">Sound Clips</button>
+  <button class="tab" data-t="settings">Settings</button>
+</div>
+
+<main>
+
+<section id="rooms" class="hidden">
+  <div class="card">
+    <h2>Rooms</h2>
+    <p class="note">الغرف الصوتية الحية بين أكثر من شخص تحتاج سيرفر وسيط (signaling server) وغير متوفرة في هذه النسخة المحلية. التركيز الآن على التأثيرات والمقاطع الصوتية التي تشتغل بدون سيرفر.</p>
+  </div>
+</section>
+
+<section id="masks" class="hidden">
+  <div class="card">
+    <h2>Voice Masks — مباشر من الميك</h2>
+    <button class="act play" id="micToggle" style="width:100%;margin-bottom:16px;">تشغيل الميكروفون</button>
+    <div class="row"><span>رفع الصوت (Boost)</span><span class="val" id="boostVal">100%</span></div>
+    <input type="range" id="boost" min="0" max="300" value="100">
+    <div class="row"><span>مزيج الصدى (Wet/Dry)</span><span class="val" id="wetVal">30%</span></div>
+    <input type="range" id="wet" min="0" max="100" value="30">
+    <h2 style="margin-top:4px;">نوع الصدى</h2>
+    <div class="presets" id="presets"></div>
+    <p class="note" style="margin-top:12px;">استخدم سماعات رأس لتفادي الصدى المزدوج (feedback) بين المايك والسماعة.</p>
+  </div>
+</section>
+
+<section id="eq" class="hidden">
+  <div class="card">
+    <h2>Equalizer (على صوت المايك)</h2>
+    <div class="eqbars">
+      <div class="eqcol"><input type="range" id="eqLow" min="-15" max="15" value="0" orient="vertical"><span class="note">Bass</span></div>
+      <div class="eqcol"><input type="range" id="eqMid" min="-15" max="15" value="0" orient="vertical"><span class="note">Mid</span></div>
+      <div class="eqcol"><input type="range" id="eqHigh" min="-15" max="15" value="0" orient="vertical"><span class="note">Treble</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="clips">
+  <div class="card">
+    <h2>SOUND CLIPS / AUDIO PLAYER</h2>
+    <div class="drop">
+      <label class="note">Select MP3 / M4A Audio File</label>
+      <div class="pickrow" style="margin-top:10px;">
+        <button class="pick" id="pickBtn">اختيار ملف</button>
+        <span class="fname" id="fname">لا يوجد ملف محدد</span>
+      </div>
+      <div class="player">
+        <button class="iconbtn" id="playPause">▶</button>
+        <span class="time" id="curTime">00:00</span>
+        <input type="range" class="seek" id="seek" min="0" max="100" value="0">
+        <span class="time" id="remTime">-00:00</span>
+      </div>
+    </div>
+    <div class="btns">
+      <button class="act play" id="playFile">Play File</button>
+      <button class="act pause" id="pauseFile">Pause</button>
+      <button class="act stop" id="stopFile">Stop File</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>SONG CONTROLS</h2>
+    <div class="row"><span>Song Volume</span><span class="val" id="songVolVal">100%</span></div>
+    <input type="range" id="songVol" min="0" max="100" value="100">
+    <div class="row"><span>Song Reverb</span><span class="val" id="songRevVal">21%</span></div>
+    <input type="range" id="songRev" min="0" max="100" value="21">
+  </div>
+  <input type="file" id="fileInput" accept="audio/*" class="hidden">
+</section>
+
+<section id="settings" class="hidden">
+  <div class="card">
+    <h2>Settings</h2>
+    <p class="note">هذا إصدار ويب يعمل بالكامل داخل المتصفح (Web Audio API) بدون رفع أي صوت لسيرفر. يمكن نشره كصفحة GitHub Pages وإضافته للشاشة الرئيسية كتطبيق (PWA).</p>
+  </div>
+</section>
+
+</main>
+
+<script>
+const presets=[
+  {id:'none',name:'بدون صدى',dur:0.01,decay:1,color:8000},
+  {id:'room',name:'Small Room',dur:1.0,decay:2.5,color:5000},
+  {id:'hall',name:'Hall',dur:2.5,decay:3,color:4000},
+  {id:'cathedral',name:'Cathedral',dur:4,decay:4,color:2500},
+  {id:'cavern',name:'Haunted Cavern',dur:5.5,decay:6,color:900},
+  {id:'stadium',name:'Stadium',dur:3.2,decay:2,color:3500},
+  {id:'echo',name:'Echo Chamber',dur:2,decay:1.2,color:6000}
+];
+let activePreset='cavern';
+
+const presetsEl=document.getElementById('presets');
+presets.forEach(p=>{
+  const b=document.createElement('button');
+  b.className='presetbtn'+(p.id===activePreset?' active':'');
+  b.textContent=p.name; b.dataset.id=p.id;
+  b.onclick=()=>{activePreset=p.id; setConvolver(convolverMic,p); setConvolver(convolverClip,p);
+    document.querySelectorAll('.presetbtn').forEach(x=>x.classList.remove('active')); b.classList.add('active');};
+  presetsEl.appendChild(b);
+});
+
+const tabs=document.querySelectorAll('.tab');
+tabs.forEach(t=>t.onclick=()=>{
+  tabs.forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  ['rooms','masks','eq','clips','settings'].forEach(id=>document.getElementById(id).classList.toggle('hidden', id!==t.dataset.t));
+});
+
+let ctx, micStream, micSource, micGain, micWet, micDry, convolverMic, eqLow,eqMid,eqHigh;
+let clipGain, clipWet, clipDry, convolverClip, audioEl, clipSource;
+
+function ensureCtx(){ if(!ctx){ ctx=new (window.AudioContext||window.webkitAudioContext)(); } return ctx; }
+
+function impulse(c,dur,decay){
+  const rate=c.sampleRate, len=Math.max(1,rate*dur), buf=c.createBuffer(2,len,rate);
+  for(let ch=0; ch<2; ch++){ const d=buf.getChannelData(ch);
+    for(let i=0;i<len;i++){ d[i]=(Math.random()*2-1)*Math.pow(1-i/len, decay); } }
+  return buf;
+}
+function setConvolver(node,p){ if(!node) return;
+  const c=ensureCtx(); node.convolver.buffer=impulse(c,p.dur,p.decay);
+  node.color.frequency.value=p.color;
+}
+function buildFxChain(c, inputNode){
+  const wet=c.createGain(), dry=c.createGain(), conv=c.createConvolver(), color=c.createBiquadFilter();
+  color.type='lowpass'; color.frequency.value=5000;
+  inputNode.connect(dry); inputNode.connect(color); color.connect(conv); conv.connect(wet);
+  const out=c.createGain();
+  dry.gain.value=0.7; wet.gain.value=0.3;
+  dry.connect(out); wet.connect(out);
+  return {wet,dry,convolver:conv,color,out};
+}
+
+async function startMic(){
+  const c=ensureCtx(); await c.resume();
+  try{
+    micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+  }catch(e){ document.getElementById('micLabel').textContent='تم رفض إذن الميكروفون'; return; }
+  micSource=c.createMediaStreamSource(micStream);
+  micGain=c.createGain(); micGain.gain.value=1;
+  micSource.connect(micGain);
+  const fx=buildFxChain(c, micGain); convolverMic=fx;
+  eqLow=c.createBiquadFilter(); eqLow.type='lowshelf'; eqLow.frequency.value=200;
+  eqMid=c.createBiquadFilter(); eqMid.type='peaking'; eqMid.frequency.value=1000; eqMid.Q.value=1;
+  eqHigh=c.createBiquadFilter(); eqHigh.type='highshelf'; eqHigh.frequency.value=4000;
+  fx.out.connect(eqLow); eqLow.connect(eqMid); eqMid.connect(eqHigh); eqHigh.connect(c.destination);
+  setConvolver(convolverMic, presets.find(p=>p.id===activePreset));
+  document.getElementById('micDot').classList.add('on');
+  document.getElementById('micLabel').textContent='الميكروفون شغّال';
+  document.getElementById('micToggle').textContent='إيقاف الميكروفون';
+}
+function stopMic(){
+  if(micStream){ micStream.getTracks().forEach(t=>t.stop()); }
+  micStream=null; micSource=null;
+  document.getElementById('micDot').classList.remove('on');
+  document.getElementById('micLabel').textContent='الميكروفون متوقف';
+  document.getElementById('micToggle').textContent='تشغيل الميكروفون';
+}
+document.getElementById('micToggle').onclick=()=>{ micStream? stopMic(): startMic(); };
+
+document.getElementById('boost').oninput=e=>{
+  document.getElementById('boostVal').textContent=e.target.value+'%';
+  if(micGain) micGain.gain.value=e.target.value/100;
+};
+document.getElementById('wet').oninput=e=>{
+  document.getElementById('wetVal').textContent=e.target.value+'%';
+  if(convolverMic){ const w=e.target.value/100; convolverMic.wet.gain.value=w; convolverMic.dry.gain.value=1-w; }
+};
+['eqLow','eqMid','eqHigh'].forEach((id,i)=>{
+  document.getElementById(id.replace('eq','eq')).oninput=null;
+});
+document.getElementById('eqLow').oninput=e=>{ if(eqLow) eqLow.gain.value=e.target.value; };
+document.getElementById('eqMid').oninput=e=>{ if(eqMid) eqMid.gain.value=e.target.value; };
+document.getElementById('eqHigh').oninput=e=>{ if(eqHigh) eqHigh.gain.value=e.target.value; };
+
+// Sound clips
+const fileInput=document.getElementById('fileInput');
+document.getElementById('pickBtn').onclick=()=>fileInput.click();
+audioEl=new Audio(); audioEl.crossOrigin='anonymous';
+fileInput.onchange=()=>{
+  const f=fileInput.files[0]; if(!f) return;
+  document.getElementById('fname').textContent=f.name;
+  audioEl.src=URL.createObjectURL(f);
+  const c=ensureCtx();
+  if(!clipSource){
+    clipSource=c.createMediaElementSource(audioEl);
+    clipGain=c.createGain(); clipGain.gain.value=1;
+    clipSource.connect(clipGain);
+    const fx=buildFxChain(c, clipGain); convolverClip=fx;
+    fx.out.connect(c.destination);
+    setConvolver(convolverClip, presets.find(p=>p.id===activePreset));
+    convolverClip.wet.gain.value=0.21; convolverClip.dry.gain.value=0.79;
+  }
+};
+function fmt(s){ s=Math.max(0,Math.floor(s||0)); const m=Math.floor(s/60), r=s%60; return (m<10?'0':'')+m+':'+(r<10?'0':'')+r; }
+audioEl.ontimeupdate=()=>{
+  document.getElementById('curTime').textContent=fmt(audioEl.currentTime);
+  document.getElementById('remTime').textContent='-'+fmt((audioEl.duration||0)-audioEl.currentTime);
+  if(audioEl.duration) document.getElementById('seek').value=(audioEl.currentTime/audioEl.duration)*100;
+};
+document.getElementById('seek').oninput=e=>{ if(audioEl.duration) audioEl.currentTime=(e.target.value/100)*audioEl.duration; };
+function play(){ ensureCtx().resume(); audioEl.play(); document.getElementById('playPause').textContent='⏸'; }
+function pause(){ audioEl.pause(); document.getElementById('playPause').textContent='▶'; }
+document.getElementById('playFile').onclick=play;
+document.getElementById('pauseFile').onclick=pause;
+document.getElementById('stopFile').onclick=()=>{ pause(); audioEl.currentTime=0; };
+document.getElementById('playPause').onclick=()=>{ audioEl.paused? play(): pause(); };
+document.getElementById('songVol').oninput=e=>{
+  document.getElementById('songVolVal').textContent=e.target.value+'%';
+  if(clipGain) clipGain.gain.value=e.target.value/100;
+};
+document.getElementById('songRev').oninput=e=>{
+  document.getElementById('songRevVal').textContent=e.target.value+'%';
+  if(convolverClip){ const w=e.target.value/100; convolverClip.wet.gain.value=w; convolverClip.dry.gain.value=1-w; }
+};
+
+navigator.mediaDevices?.enumerateDevices?.().then(list=>{
+  const sel=document.getElementById('micSelect'); const mics=list.filter(d=>d.kind==='audioinput');
+  if(mics.length){ sel.innerHTML=''; mics.forEach(m=>{ const o=document.createElement('option'); o.textContent=m.label||'Microphone'; sel.appendChild(o); }); }
+}).catch(()=>{});
+</script>
+</body>
+</html>
